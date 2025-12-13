@@ -422,7 +422,6 @@ class AplikasiInv:
             self.conn.rollback()
             messagebox.showerror("Error", f"Gagal menyimpan harga:\n{e}")
 
-
     # Frame transaksi penjualan
     def halaman_jual(self):
         self.clear_frame()
@@ -559,7 +558,6 @@ class AplikasiInv:
             grand += int(it["total"])
         return grand
 
-
     # Fungsi cart di kosongkan
     def _clear_cart(self):
         if not self.cart_items:
@@ -620,7 +618,6 @@ class AplikasiInv:
             # Kembalikan ke halaman jual kosong (optional)
             self.halaman_jual()
 
-
         except Error as e:
             # Jika error rollback dan beri pesan
             try:
@@ -632,69 +629,215 @@ class AplikasiInv:
     # ---------------- Transaksi Pembelian ----------------
     def halaman_beli(self):
         self.clear_frame()
-        Tk.Label(self.main_frame, text="Transaksi Pembelian",
-                 font=("Book Antiqua", 20, "bold"), bg="#FFD1DC", fg="white").pack(pady=10)
+        self.cart_beli = []   # cart pembelian
 
-        frame = Tk.Frame(self.main_frame, bg="#FFD1DC")
-        frame.pack(pady=8)
+        Tk.Label(
+            self.main_frame, text="Transaksi Pembelian",
+            font=("Book Antiqua", 20, "bold"),
+            bg="#FFD1DC", fg="white"
+        ).pack(pady=10)
 
-        Tk.Label(frame, text="Kode Barang").grid(row=0, column=0, padx=6, pady=6)
+        form = Tk.Frame(self.main_frame, bg="#FFD1DC", bd=2, relief="groove")
+        form.pack(pady=8)
+
         self.var_beli_kode = Tk.StringVar()
-        Tk.Entry(frame, textvariable=self.var_beli_kode, width=30).grid(row=0, column=1, padx=6, pady=6)
-
-        Tk.Label(frame, text="Jumlah").grid(row=1, column=0, padx=6, pady=6)
         self.var_beli_qty = Tk.StringVar()
-        Tk.Entry(frame, textvariable=self.var_beli_qty, width=30).grid(row=1, column=1, padx=6, pady=6)
+        self.var_beli_harga = Tk.StringVar()
 
-        Tk.Label(frame, text="Harga Beli per Unit").grid(row=2, column=0, padx=6, pady=6)
-        self.var_beli_harga_unit = Tk.StringVar()
-        Tk.Entry(frame, textvariable=self.var_beli_harga_unit, width=30).grid(row=2, column=1, padx=6, pady=6)
+        Tk.Label(form, text="Kode Barang").grid(row=0, column=0, padx=6, pady=6)
+        Tk.Entry(form, textvariable=self.var_beli_kode, width=25).grid(row=0, column=1)
 
-        btnf = Tk.Frame(frame, bg="#FFD1DC")
-        btnf.grid(row=3, column=0, columnspan=2, pady=10)
-        Tk.Button(btnf, text="Proses Beli", command=self.transaksi_pembelian, width=14).pack(side="left", padx=6)
-        Tk.Button(btnf, text="Kembali", command=self.view_welcome, width=14).pack(side="left", padx=6)
+        Tk.Label(form, text="Jumlah").grid(row=1, column=0, padx=6, pady=6)
+        Tk.Entry(form, textvariable=self.var_beli_qty, width=25).grid(row=1, column=1)
 
-    def transaksi_pembelian(self):
+        Tk.Label(form, text="Harga Beli").grid(row=2, column=0, padx=6, pady=6)
+        Tk.Entry(form, textvariable=self.var_beli_harga, width=25).grid(row=2, column=1)
+
+        Tk.Button(
+            form, text="Tambah ke Cart",
+            bg="green", fg="white",
+            command=self.add_item_beli
+        ).grid(row=3, columnspan=2, pady=8)
+
+        # ================= CART TABLE =================
+        self.tree_beli = ttk.Treeview(
+            self.main_frame,
+            columns=("kode", "nama", "qty", "harga", "total"),
+            show="headings", height=8
+        )
+        self.tree_beli.pack(pady=10)
+
+        for col, txt in [
+            ("kode", "Kode"),
+            ("nama", "Nama"),
+            ("qty", "Jumlah"),
+            ("harga", "Harga Beli"),
+            ("total", "Total")
+        ]:
+            self.tree_beli.heading(col, text=txt)
+
+        # ================= GRAND TOTAL =================
+        self.var_grand_total_beli = Tk.StringVar(value="0")
+
+        total_frame = Tk.Frame(self.main_frame, bg="#FFD1DC")
+        total_frame.pack(pady=6)
+
+        Tk.Label(
+            total_frame, text="Grand Total:",
+            font=("Arial", 12, "bold"),
+            bg="#FFD1DC"
+        ).pack(side="left")
+
+        Tk.Label(
+            total_frame, textvariable=self.var_grand_total_beli,
+            font=("Arial", 12, "bold"),
+            fg="blue", bg="#FFD1DC"
+        ).pack(side="left", padx=6)
+
+        Tk.Button(
+            self.main_frame, text="Proses Pembelian",
+            bg="blue", fg="white",
+            command=self.proses_pembelian
+        ).pack(pady=8)
+
+        Tk.Button(
+            self.main_frame, text="Kembali",
+            bg="red", fg="white",
+            command=self.view_welcome
+        ).pack()
+
+    def add_item_beli(self):
         kode = self.var_beli_kode.get().strip()
+
         try:
             qty = int(self.var_beli_qty.get())
-            harga_unit = int(self.var_beli_harga_unit.get())
+            harga = int(self.var_beli_harga.get())
         except ValueError:
             messagebox.showwarning("Validation", "Jumlah dan harga harus angka.")
             return
 
-        if not kode:
-            messagebox.showwarning("Validation", "Masukkan kode barang.")
+        if not kode or qty <= 0 or harga <= 0:
+            messagebox.showwarning("Validation", "Input tidak valid.")
             return
 
-        total = qty * harga_unit
+        # cek barang
+        self.cursor.execute("SELECT nama FROM data_barang WHERE kode=%s", (kode,))
+        row = self.cursor.fetchone()
+        if not row:
+            messagebox.showwarning("Validation", "Kode barang tidak ditemukan.")
+            return
+
+        nama = row[0]
+
+        # update jika sudah ada
+        for item in self.cart_beli:
+            if item["kode"] == kode:
+                item["qty"] += qty
+                item["harga"] = harga
+                item["total"] = item["qty"] * harga
+                self.refresh_cart_beli()
+                return
+
+        # insert baru
+        self.cart_beli.append({
+            "kode": kode,
+            "nama": nama,
+            "qty": qty,
+            "harga": harga,
+            "total": qty * harga
+        })
+
+        self.refresh_cart_beli()
+
+    def refresh_cart_beli(self):
+        for row in self.tree_beli.get_children():
+            self.tree_beli.delete(row)
+
+        grand_total = 0
+
+        for it in self.cart_beli:
+            self.tree_beli.insert("", "end", values=(
+                it["kode"],
+                it["nama"],
+                it["qty"],
+                it["harga"],
+                it["total"]
+            ))
+            grand_total += it["total"]
+
+        self.var_grand_total_beli.set(f"Rp {grand_total:,}")
+
+    def proses_pembelian(self):
+        if not self.cart_beli:
+            messagebox.showwarning("Validation", "Cart masih kosong.")
+            return
+
         faktur = f"F{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        grand_total = sum(it["total"] for it in self.cart_beli)
+
         try:
-            # master pembelian
-            self.cursor.execute("INSERT INTO pembelian (faktur, grand_total_beli) VALUES (%s,%s)", (faktur, total))
-            # detail
-            self.cursor.execute("INSERT INTO detail_beli (faktur, kode, jumlah, harga_beli, total_harga) VALUES (%s,%s,%s,%s,%s)",
-                                (faktur, kode, qty, harga_unit, total))
-            # update stock (insert row if not exists)
-            self.cursor.execute("SELECT idstock FROM stock WHERE kode=%s", (kode,))
-            if self.cursor.fetchone():
-                self.cursor.execute("UPDATE stock SET jumlah = jumlah + %s WHERE kode=%s", (qty, kode))
-            else:
-                self.cursor.execute("INSERT INTO stock (kode, jumlah) VALUES (%s,%s)", (kode, qty))
-            # update harga table harga_beli
-            self.cursor.execute("SELECT idharga FROM harga WHERE kode=%s", (kode,))
-            if self.cursor.fetchone():
-                self.cursor.execute("UPDATE harga SET harga_beli=%s WHERE kode=%s", (harga_unit, kode))
-            else:
-                self.cursor.execute("INSERT INTO harga (kode, harga_beli, harga_jual) VALUES (%s,%s,%s)", (kode, harga_unit, 0))
+            # master
+            self.cursor.execute(
+                "INSERT INTO pembelian (faktur, grand_total_beli) VALUES (%s,%s)",
+                (faktur, grand_total)
+            )
+
+            for it in self.cart_beli:
+                kode = it["kode"]
+                qty = it["qty"]
+                harga = it["harga"]
+                total = it["total"]
+
+                # detail
+                self.cursor.execute(
+                    "INSERT INTO detail_beli (faktur, kode, jumlah, harga_beli, total_harga) "
+                    "VALUES (%s,%s,%s,%s,%s)",
+                    (faktur, kode, qty, harga, total)
+                )
+
+                # stock
+                self.cursor.execute("SELECT jumlah FROM stock WHERE kode=%s", (kode,))
+                if self.cursor.fetchone():
+                    self.cursor.execute(
+                        "UPDATE stock SET jumlah = jumlah + %s WHERE kode=%s",
+                        (qty, kode)
+                    )
+                else:
+                    self.cursor.execute(
+                        "INSERT INTO stock (kode, jumlah) VALUES (%s,%s)",
+                        (kode, qty)
+                    )
+
+                # aktifkan barang
+                self.cursor.execute(
+                    "UPDATE data_barang SET aktif=1 WHERE kode=%s",
+                    (kode,)
+                )
+
+                # update harga beli
+                self.cursor.execute("SELECT idharga FROM harga WHERE kode=%s", (kode,))
+                if self.cursor.fetchone():
+                    self.cursor.execute(
+                        "UPDATE harga SET harga_beli=%s WHERE kode=%s",
+                        (harga, kode)
+                    )
+                else:
+                    self.cursor.execute(
+                        "INSERT INTO harga (kode, harga_beli, harga_jual) VALUES (%s,%s,%s)",
+                        (kode, harga, 0)
+                    )
 
             self.conn.commit()
-            messagebox.showinfo("Sukses", f"Pembelian berhasil.\nFaktur: {faktur}\nTotal: {total}")
+            messagebox.showinfo(
+                "Sukses",
+                f"Pembelian berhasil\nFaktur: {faktur}\nTotal: Rp {grand_total:,}"
+            )
+
             self.halaman_beli()
+
         except Error as e:
             self.conn.rollback()
-            messagebox.showerror("Error", f"Gagal proses pembelian:\n{e}")
+            messagebox.showerror("Error", f"Gagal pembelian:\n{e}")
 
     # ---------------- Laporan / Listing Helpers ----------------
     def _open_list_window(self, title, cols, query, params=None):
